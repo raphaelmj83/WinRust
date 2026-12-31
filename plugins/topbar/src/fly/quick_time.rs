@@ -156,6 +156,7 @@ mod tests {
 
     #[test]
     fn preset_menu_hits_only_visible_rows() {
+        let _guard = cal_clock::CAL_OPT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         activate(None);
         for i in 0..TIMES.len() {
             let r = row(i);

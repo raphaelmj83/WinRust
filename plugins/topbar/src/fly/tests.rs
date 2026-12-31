@@ -470,6 +470,19 @@ mod fly_tests {
     #[test]
     fn repeated_menu_replaces_previous_window_cleanly_and_dismisses_on_esc() {
         use super::*;
+        // It counts the messages to the bar, and flyouts of other tests post to the same one: it runs in a process of its own.
+        const CHILD: &str = "WINRUST_REPEATED_MENU_TEST_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "fly::tests::fly_tests::repeated_menu_replaces_previous_window_cleanly_and_dismisses_on_esc",
+                       "--test-threads=1", "--nocapture"])
+                .env(CHILD, "1")
+                .output().unwrap();
+            let text = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            assert!(output.status.success() && text.contains("1 passed"), "{text}");
+            return;
+        }
+        PREVIEW.store(true, Relaxed); // a window of another program that comes to the front does not close the menu
         struct Reset { prev_bar: isize, bar: HWND }
         impl Drop for Reset {
             fn drop(&mut self) {
@@ -961,6 +974,7 @@ mod classic_flyout_tests {
 
     #[test]
     fn calendar_rects_shift_with_clock_and_drop_hidden_sections() {
+        let _guard = cal_clock::CAL_OPT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let vals = crate::options::opt_vals();
         let prev = [
             vals[Opt::CalClock as usize].load(Relaxed),

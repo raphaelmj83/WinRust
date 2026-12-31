@@ -100,6 +100,10 @@ pub(super) fn cal_metrics_for(show_clock_opt: bool, hide_rem: bool, hide_notifs:
     CalMetrics { clock_h, rem_y, rem_h, note_y, note_h, total_h, show_clock: clock_h > 0, show_rem, show_notifs }
 }
 
+/// Held by the tests that change the calendar's options or measure it twice: the options are shared by all test threads.
+#[cfg(test)]
+pub(super) static CAL_OPT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub(super) fn cal_metrics() -> CalMetrics {
     let (hide_rem, hide_notifs, mini) = (crate::opt(Opt::CalNoReminders) != 0, crate::opt(Opt::CalNoNotifs) != 0, CAL_MINI.get());
     let rem_rows = if !mini && !hide_rem { rem_rows::in_view(pick_day()).0.len() } else { 0 };
