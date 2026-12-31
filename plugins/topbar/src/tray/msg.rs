@@ -3,9 +3,26 @@
 use super::*;
 use super::order::overflow_key;
 
+/// Whether topbar.cfg asks for OneDrive's icon to be hidden. It sits next to the exe (the launcher writes it); no file or no
+/// line = shown, like every other icon: a hidden one also hides its sync errors.
+fn hides_onedrive(cfg: Option<&str>) -> bool {
+    cfg.is_some_and(|c| c.lines().any(|l| l.trim() == "hide_onedrive=1"))
+}
+
 fn hide_onedrive() -> bool {
-    // topbar.cfg sits next to the exe (the launcher writes it); no file or no line = OneDrive hidden
-    std::env::current_exe().ok().and_then(|e| std::fs::read_to_string(e.with_file_name("topbar.cfg")).ok()).is_none_or(|c| !c.contains("hide_onedrive=0"))
+    hides_onedrive(std::env::current_exe().ok().and_then(|e| std::fs::read_to_string(e.with_file_name("topbar.cfg")).ok()).as_deref())
+}
+
+#[cfg(test)]
+#[test]
+fn onedrive_is_hidden_only_when_asked() {
+    assert!(!hides_onedrive(None), "no file");
+    for shown in ["", "hide_onedrive=0\n", "other=1\n"] {
+        assert!(!hides_onedrive(Some(shown)), "{shown:?}");
+    }
+    for hidden in ["hide_onedrive=1\n", "hide_onedrive=1\r\n", "hide_onedrive=1"] {
+        assert!(hides_onedrive(Some(hidden)), "{hidden:?}");
+    }
 }
 
 /// Tray icons the user chose to hide, from topbar-hide-tray-icons.txt (in %APPDATA%, like the other settings): one icon
