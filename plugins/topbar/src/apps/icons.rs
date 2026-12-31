@@ -143,6 +143,19 @@ pub(super) fn is_apps_folder(path: &str) -> bool {
     path.get(..17).is_some_and(|p| p.eq_ignore_ascii_case(r"shell:appsfolder\"))
 }
 
+/// Whether `path` names a packaged (Store, MSIX) app in the AppsFolder: only their ids are `<package family>!<app>`.
+fn is_packaged_app(path: &str) -> bool {
+    is_apps_folder(path) && path.contains('!')
+}
+
+/// How the shell is asked for the icon of `path`. With `SIIGBF_ICONONLY` Windows 10 fills the transparent parts of a
+/// packaged app's icon with its tile colour. Without it the "bigger is fine" answer to 24 px is a 32 px picture, which
+/// comes out jagged when drawn, so these are asked for at the exact size.
+fn icon_flags(path: &str) -> windows::Win32::UI::Shell::SIIGBF {
+    use windows::Win32::UI::Shell::{SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY, SIIGBF_RESIZETOFIT};
+    if is_packaged_app(path) { SIIGBF_RESIZETOFIT } else { SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK }
+}
+
 fn load_icon_at_size<T>(px: i32, mut load: impl FnMut(i32) -> Option<T>) -> Option<T> {
     load(px).or_else(|| if px > 48 { load(48) } else { None })
 }
@@ -157,15 +170,15 @@ pub(crate) unsafe fn item_icon(path: &str, px: i32) -> HICON {
     let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(wide(path).as_ptr()), None) else { return null_mut() };
     let Ok(f) = item.cast::<IShellItemImageFactory>() else { return null_mut() };
     load_icon_at_size(px, |size| {
-        let icon = item_icon_at(&f, size, is_apps_folder(path));
+        let icon = item_icon_at(&f, size, icon_flags(path), is_apps_folder(path));
         (!icon.is_null()).then_some(icon)
     }).unwrap_or(null_mut())
 }
 
-unsafe fn item_icon_at(f: &windows::Win32::UI::Shell::IShellItemImageFactory, px: i32, apps_folder: bool) -> HICON {
-    use windows::Win32::{Foundation::SIZE, UI::Shell::{SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY, SIIGBF_RESIZETOFIT}};
+unsafe fn item_icon_at(f: &windows::Win32::UI::Shell::IShellItemImageFactory, px: i32, flags: windows::Win32::UI::Shell::SIIGBF, apps_folder: bool) -> HICON {
+    use windows::Win32::{Foundation::SIZE, UI::Shell::SIIGBF_RESIZETOFIT};
     let size = SIZE { cx: px, cy: px };
-    let img = f.GetImage(size, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).or_else(|e| {
+    let img = f.GetImage(size, flags).or_else(|e| {
         if apps_folder { f.GetImage(size, SIIGBF_RESIZETOFIT) } else { Err(e) }
     });
     let Ok(bmp) = img else { return null_mut() };
@@ -268,6 +281,18 @@ unsafe fn reload_icons_now() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Windows 10 paints a square in the tile colour behind a Store app's icon when only the icon is asked for.
+    #[test]
+    fn store_app_icons_are_asked_for_without_the_tile_colour() {
+        use windows::Win32::UI::Shell::{SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY};
+        for store in [r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", r"SHELL:APPSFOLDER\a_b!c"] {
+            assert_eq!(icon_flags(store).0 & (SIIGBF_ICONONLY.0 | SIIGBF_BIGGERSIZEOK.0), 0, "{store}");
+        }
+        for other in [r"shell:AppsFolder\Chrome", r"C:\Tools\wow!\app.exe", r"C:\Windows\notepad.exe"] {
+            assert_eq!(icon_flags(other), SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, "{other}");
+        }
+    }
 
     #[test]
     fn an_unavailable_large_icon_retries_at_48_only_once() {
