@@ -50,7 +50,8 @@ fn search_only_pins_do_not_expand_administrator_eligibility() {
 
 /// The same menu for the app `ai` of APPS: a row of the list, or a tile of the favourites over it (macOS style).
 pub(in crate::fly) unsafe fn app_menu_of(hw: HWND, ai: usize, x: i32, y: i32) {
-    let Some(lnk) = lock_apps().get(ai).map(|a| a.path.clone()) else { return };
+    // a page of Settings is no file: nothing in the menu applies to it
+    let Some(lnk) = lock_apps().get(ai).filter(|a| !a.search_only).map(|a| a.path.clone()) else { return };
     let path = wstr(&lnk);
     if path.starts_with(GROUP) {
         return;

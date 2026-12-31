@@ -9,6 +9,7 @@ use super::layout::pick_recent;
 use super::favorites::pin_name;
 use super::layout::BORN;
 use super::pins_io::same_start_app;
+use super::extra::{plain, words_start};
 
 const WINDOWS_RECENT_MAX: usize = 6;
 
@@ -191,7 +192,7 @@ fn filtered_all() -> (Vec<usize>, Seg) {
             let known: Vec<(usize, u64, u64, u32)> = apps
                 .iter()
                 .enumerate()
-                .filter(|(_, a)| !a.is_group && !taken.contains(&a.lower.as_str()))
+                .filter(|(_, a)| !a.is_group && !a.search_only && !taken.contains(&a.lower.as_str()))
                 .map(|(i, a)| {
                     let name = if a.is_store { a.lower.clone() } else { std::path::Path::new(&a.path_str).file_stem().unwrap_or_default().to_string_lossy().to_lowercase() };
                     (i, born.as_ref().and_then(|b| b.get(&a.path_str)).copied().unwrap_or(0), crate::last_used(&name), crate::uses(&name))
@@ -205,7 +206,7 @@ fn filtered_all() -> (Vec<usize>, Seg) {
         let first = v.len();
         // the programs only a search found are no part of the list, unless pinned
         let open = lock_open_group().clone();
-        let mut v: Vec<usize> = grouped(&keys, v, &open).into_iter().enumerate().filter(|&(n, i)| n < first || !apps[i].loose).map(|(_, i)| i).collect();
+        let mut v: Vec<usize> = grouped(&keys, v, &open).into_iter().enumerate().filter(|&(n, i)| n < first || !(apps[i].loose || apps[i].search_only)).map(|(_, i)| i).collect();
         // Sorted here and nowhere else: drawing, clicks, Enter, the menu and "run as administrator" share these row numbers.
         if by_letter {
             let profile = start_index::profile_for(start_index::system_locale());
@@ -229,17 +230,23 @@ pub(super) fn search(apps: &[AppEntry], q: &str, uses: impl Fn(&str) -> u32) -> 
     // typed in the wrong layout: those matches come after the direct ones
     let flipped = flip_layout(q);
     let same_layout = flipped == q;
-    let (query, fquery) = (Query::new(q), Query::new(&flipped));
+    let plain_q = plain(q);
+    let (query, fquery, pquery) = (Query::new(q), Query::new(&flipped), Query::new(&plain_q));
     let mut v: Vec<(u8, u32, u8, usize)> = apps
         .iter()
         .enumerate()
         .filter(|(_, a)| !a.is_group)
         .filter_map(|(i, a)| {
             // a Chinese name's pinyin (full and initials) matches after its own letters
+            let (plain_name, plain_initials) = a.plain.as_ref().map_or((&a.lower, &a.initials), |p| (&p.0, &p.1));
             let s = score_query(&a.lower, &a.initials, &query)
+                .or_else(|| score_query(plain_name, plain_initials, &pquery)) // typed without the accents, or with them
                 .or_else(|| a.pinyin.iter().filter_map(|(full, ini)| score_query(full, ini, &query)).min().map(|s| s + 4))
                 .or_else(|| if same_layout { None } else { score_query(&a.lower, &a.initials, &fquery).map(|s| s + 4) })
-                .or_else(|| (runs(&a.program, q) || runs(&a.program, &flipped)).then_some(8))?; // after every match by name
+                .or_else(|| (runs(&a.program, q) || runs(&a.program, &flipped)).then_some(8)) // after every match by name
+                .or_else(|| a.group.as_ref().is_some_and(|g| words_start(&plain(&g.to_lowercase()), &plain_q)).then_some(9))
+                .or_else(|| words_start(a.words, &plain_q).then_some(9))?;
+            let s = if a.search_only { s + 10 } else { s }; // the pages of Settings after every app
             Some((winrust_common::apps::rank_level(s), u32::MAX - uses(&a.lower), s, i))
         })
         .collect();

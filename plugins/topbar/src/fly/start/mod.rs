@@ -8,6 +8,7 @@ pub(super) struct AppEntry {
     pub(super) name: String,
     pub(super) lower: String,
     pub(super) initials: String,
+    pub(super) plain: Option<(String, String)>, // `lower` and its initials without accents, when it has any
     pub(super) pinyin: Vec<(String, String)>, // (full pinyin, initials) per reading of a name with Han characters: 音乐 -> yinle/yl, yinyue/yy
     pub(super) path: Vec<u16>,
     pub(super) path_str: String,
@@ -16,6 +17,8 @@ pub(super) struct AppEntry {
     pub(super) is_group: bool,
     pub(super) loose: bool,
     pub(super) pin_search: bool, // a search-only entry for a pin absent from the app catalog
+    pub(super) search_only: bool, // a page of Settings (`extra.rs`): found by a search, never listed
+    pub(super) words: &'static str, // other words that find it
     pub(super) program: String, // the .exe it starts, lower case (`catalog::program`); "" when that says nothing about the app
     pub(super) group: Option<String>, // the folder row it is listed under: its Start menu folder, or Windows Tools
 }
@@ -65,18 +68,20 @@ fn pinyin_keys(name: &str) -> Vec<(String, String)> {
 impl AppEntry {
     pub(super) fn new(name: String, path: Vec<u16>, loose: bool) -> Self {
         let lower = name.to_lowercase();
-        let initials: String = lower.split(|c: char| !c.is_alphanumeric()).filter_map(|w| w.chars().next()).collect();
+        let first_letters = |s: &str| -> String { s.split(|c: char| !c.is_alphanumeric()).filter_map(|w| w.chars().next()).collect() };
+        let initials = first_letters(&lower);
+        let plain = Some(extra::plain(&lower)).filter(|p| *p != lower).map(|p| { let i = first_letters(&p); (p, i) });
         let pinyin = pinyin_keys(&name);
         let path_str = wstr(&path);
         let path_folded = if path_str.is_ascii() { None } else { Some(path_str.to_lowercase()) };
         let is_store = path_str.starts_with("shell:");
         let is_group = path_str.starts_with(GROUP);
         let group = catalog::group_of(&path_str).map(str::to_string);
-        Self { name, lower, initials, pinyin, path, path_str, path_folded, is_store, is_group, loose, pin_search: false, program: String::new(), group }
+        Self { name, lower, initials, plain, pinyin, path, path_str, path_folded, is_store, is_group, loose, pin_search: false, search_only: false, words: "", program: String::new(), group }
     }
 
-    /// A search-only pin does not extend Start's existing administrator eligibility.
-    pub(super) fn admin_eligible(&self) -> bool { !self.pin_search }
+    /// A search-only pin or a page of Settings does not extend Start's existing administrator eligibility.
+    pub(super) fn admin_eligible(&self) -> bool { !self.pin_search && !self.search_only }
 
     /// Whether this entry's path is `folded`, a path lower-cased with `to_lowercase`, without allocating.
     pub(super) fn path_is(&self, folded: &str) -> bool {
@@ -130,6 +135,7 @@ pub fn touch_keyboard() {
 }
 
 mod catalog;
+mod extra;
 mod favorites;
 mod filter;
 mod layout;
@@ -141,6 +147,7 @@ mod start_tests;
 pub use catalog::apps_folder;
 pub use loader::load_apps;
 pub(in crate::fly) use loader::start_dirs_changed;
+pub(in crate::fly) use extra::SETTINGS_ICON;
 pub use pins_io::{start_pin, start_pinned, start_toggle};
 pub(in crate::fly) use favorites::{FAV_H, FAV_N, FAV_ROW, fav_on, favorites, favs_lead};
 pub(in crate::fly) use filter::{EnterHover, EnterTarget, arrow_row, clear_windows_recent, enter_choice, filtered, note_windows_recent_launch};

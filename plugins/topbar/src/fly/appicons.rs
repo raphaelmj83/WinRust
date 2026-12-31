@@ -41,7 +41,8 @@ fn icon_worker() -> &'static (Mutex<IconQueue>, Condvar) {
                     }
                     q.fifo.pop_front().unwrap()
                 };
-                let ic = lnk_icon_at(&item.0, item.1);
+                let page = String::from_utf16_lossy(&item.0).starts_with("ms-settings:"); // an address has no icon of its own
+                let ic = if page { lnk_icon_at(&wide(SETTINGS_ICON), item.1) } else { lnk_icon_at(&item.0, item.1) };
                 {
                     let mut q = lock.lock().unwrap();
                     if !q.finish(&item.0, item.2) {
