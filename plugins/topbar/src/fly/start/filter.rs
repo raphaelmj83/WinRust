@@ -9,7 +9,7 @@ use super::layout::pick_recent;
 use super::favorites::pin_name;
 use super::layout::BORN;
 use super::pins_io::same_start_app;
-use super::extra::{plain, words_start};
+use super::extra::{almost, plain, words_start};
 
 const WINDOWS_RECENT_MAX: usize = 6;
 
@@ -250,6 +250,18 @@ pub(super) fn search(apps: &[AppEntry], q: &str, uses: impl Fn(&str) -> u32) -> 
             Some((winrust_common::apps::rank_level(s), u32::MAX - uses(&a.lower), s, i))
         })
         .collect();
+    if v.is_empty() {
+        // nothing at all: perhaps a typing error, so that right matches never share the list with guesses
+        v = apps
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| !a.is_group && (almost(a.plain.as_ref().map_or(&a.lower, |p| &p.0), &plain_q) || almost(a.words, &plain_q)))
+            .map(|(i, a)| {
+                let s = if a.search_only { 30 } else { 20 };
+                (s, u32::MAX - uses(&a.lower), s, i)
+            })
+            .collect();
+    }
     v.sort_unstable(); // kind of match (rank_level), then most launched, then best match, then alphabetical (the list is sorted by name)
     let mut found: Vec<usize> = v.into_iter().map(|x| x.3).collect();
     // a loose file that is the very program of an app found too is no second row: the app takes the better place of the two

@@ -36,6 +36,30 @@ pub(super) fn words_start(text: &str, q: &str) -> bool {
     terms.peek().is_some() && terms.all(|t| text.split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with(t)))
 }
 
+/// Whether every word of `q` starts a word of `text`, one of five letters or more also with one typing error: a wrong, extra,
+/// missing or swapped letter, but not the first one. Both without accents. Paths and addresses are no misspelt names.
+pub(super) fn almost(text: &str, q: &str) -> bool {
+    if q.contains(|c: char| !c.is_alphanumeric() && c != ' ') {
+        return false;
+    }
+    let words: Vec<Vec<char>> = text.split(|c: char| !c.is_alphanumeric()).map(|w| w.chars().collect()).collect();
+    let mut terms = q.split(' ').filter(|t| !t.is_empty()).map(|t| t.chars().collect::<Vec<char>>()).peekable();
+    terms.peek().is_some() && terms.all(|t| words.iter().any(|w| w.starts_with(&t) || t.len() >= 5 && one_error(w, &t)))
+}
+
+/// Whether `word` starts with `typed` once a single error after its first letter is put right.
+fn one_error(word: &[char], typed: &[char]) -> bool {
+    let same = word.iter().zip(typed).take_while(|(a, b)| a == b).count();
+    let (w, t) = (&word[same..], &typed[same..]);
+    if same == 0 || t.is_empty() {
+        return same > 0;
+    }
+    let after = |s: &[char], n: usize| s.get(n..).unwrap_or_default().to_vec();
+    w.starts_with(&t[1..]) // an extra letter
+        || !w.is_empty() && (w[1..].starts_with(&t[1..]) || w[1..].starts_with(t)) // a wrong one, a missing one
+        || w.len() > 1 && t.len() > 1 && w[0] == t[1] && w[1] == t[0] && after(w, 2).starts_with(&after(t, 2)) // two swapped
+}
+
 /// The icon of a Settings page: the one of the Settings app, for the address itself has none.
 pub(in crate::fly) const SETTINGS_ICON: &str = r"shell:AppsFolder\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
 
@@ -121,6 +145,29 @@ mod tests {
         assert_eq!(found(&apps, "cálculo"), ["Calculo Facil"]);
         assert_eq!(found(&apps, "impressao gerenciador"), ["Gerenciador de Impressão"]);
         assert_eq!(plain("a\u{301}й"), "aй"); // only Latin letters lose anything
+    }
+
+    #[test]
+    fn one_typing_error_is_forgiven_when_nothing_else_matches() {
+        let apps = [app("Calculadora"), app("Google Chrome"), app("Painel de Controle"), app("Word")];
+        for (q, name) in [
+            ("calculatora", "Calculadora"), ("calculladora", "Calculadora"), ("calcladora", "Calculadora"), ("claculadora", "Calculadora"),
+            ("calci", "Calculadora"), ("chorme", "Google Chrome"), ("gogle chrome", "Google Chrome"), ("painel de contorle", "Painel de Controle"), ("wordx", "Word"),
+            ("wrod", ""),        // four letters are too few
+            ("xalculadora", ""), // the first letter counts
+            ("caculatora", ""),  // two errors
+            ("chorme.exe", ""), ("chorme xyz", ""),
+        ] {
+            let want: &[&str] = if name.is_empty() { &[] } else { &[name] };
+            assert_eq!(found(&apps, q), want, "{q}");
+        }
+        // a right match keeps the misspelt ones out
+        assert_eq!(found(&[app("Notes"), app("Notas")], "notas"), ["Notas"]);
+        let mut apps = vec![app("Bluetooth Tool")];
+        add_settings(&mut apps);
+        let rows = search(&apps, "blutooth", |_| 0);
+        assert_eq!(rows[0], 0); // the pages of Settings still come after the apps
+        assert!(rows[1..].iter().any(|&i| apps[i].path_str == "ms-settings:bluetooth"));
     }
 
     #[test]
