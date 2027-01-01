@@ -492,6 +492,36 @@ mod tray_cases {
         }
     }
 
+    /// An app that crashed or updated itself is back before the 1 s tick dropped its old icon.
+    #[test]
+    fn a_restarted_app_owns_the_guid_icon_it_took_over() {
+        unsafe {
+            let make = || CreateWindowExW(WS_EX_NOACTIVATE, wide("STATIC").as_ptr(), null(),
+                WS_POPUP, -28000, -24800, 10, 10, null_mut(), null_mut(), GetModuleHandleW(null()), null());
+            let (old, new) = (make(), make());
+            assert!(!old.is_null() && !new.is_null());
+            TAPPS.set(Vec::new());
+            let message = |window: HWND, op: u8, tip: u8| {
+                let mut m = vec![0u8; TRAY_DATA];
+                m[4] = op;
+                m[12..16].copy_from_slice(&(window as isize as i32).to_le_bytes());
+                m[20] = 0x20 | 4; // NIF_GUID | NIF_TIP
+                m[32] = tip;
+                m[944..960].copy_from_slice(&[7u8; 16]);
+                m
+            };
+            assert_eq!(tray_msg(&message(old, 0, b'a')), (true, true));
+            TAPPS.with_borrow_mut(|t| t[0].pid = 0xFFFF_FFFF); // it was added by the process that is gone
+            DestroyWindow(old);
+            assert_eq!(tray_msg(&message(new, 0, b'b')), (true, true), "the GUID is free again");
+            assert_eq!(tray_msg(&message(new, 1, b'c')), (true, true), "its new owner may change it");
+            assert_eq!(TAPPS.with_borrow(|t| (t.len(), t[0].pid, t[0].tip.clone())), (1, window_pid(new), "c".into()));
+            assert_eq!(tray_msg(&message(new, 2, 0)), (true, true), "and take it away");
+            assert!(TAPPS.with_borrow(|t| t.is_empty()));
+            DestroyWindow(new);
+        }
+    }
+
     #[test]
     fn a_short_tray_message_is_dropped_not_a_crash() {
         // NIM_ADD with the icon flag set, cut short anywhere: nothing is read past the end, nothing is added

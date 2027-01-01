@@ -166,6 +166,11 @@ pub(super) unsafe fn tray_msg(d: &[u8]) -> (bool, bool) {
                     // the owner recreated its window: NIM_ADD or NIM_MODIFY carries the new handle
                     x.hwnd = h;
                     x.uid = uid;
+                    // and so may a restarted app, whose GUID was free again: the icon is the new process's from now on
+                    let pid = window_pid(h);
+                    if pid != 0 {
+                        x.pid = pid;
+                    }
                 }
                 if flags & 1 != 0 {
                     x.cb = u(24);
