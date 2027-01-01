@@ -9,7 +9,7 @@ use super::layout::pick_recent;
 use super::favorites::pin_name;
 use super::layout::BORN;
 use super::pins_io::same_start_app;
-use super::extra::{almost, plain, words_start};
+use super::extra::{almost, plain, words_find, words_start};
 
 const WINDOWS_RECENT_MAX: usize = 6;
 
@@ -245,7 +245,7 @@ pub(super) fn search(apps: &[AppEntry], q: &str, uses: impl Fn(&str) -> u32) -> 
                 .or_else(|| if same_layout { None } else { score_query(&a.lower, &a.initials, &fquery).map(|s| s + 4) })
                 .or_else(|| (runs(&a.program, q) || runs(&a.program, &flipped)).then_some(8)) // after every match by name
                 .or_else(|| a.group.as_ref().is_some_and(|g| words_start(&plain(&g.to_lowercase()), &plain_q)).then_some(9))
-                .or_else(|| words_start(a.words, &plain_q).then_some(9))?;
+                .or_else(|| words_find(plain_name, a.words, &plain_q).then_some(9))?;
             let s = if a.search_only { s + 10 } else { s }; // the pages of Settings after every app
             Some((winrust_common::apps::rank_level(s), u32::MAX - uses(&a.lower), s, i))
         })

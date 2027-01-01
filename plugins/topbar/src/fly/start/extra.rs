@@ -64,9 +64,9 @@ fn one_error(word: &[char], typed: &[char]) -> bool {
 pub(in crate::fly) const SETTINGS_ICON: &str = r"shell:AppsFolder\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
 
 /// (address, name, other words that find it: English and Portuguese, lower case and without accents)
-fn pages() -> [(&'static str, &'static str, &'static str); 41] {
+fn pages() -> [(&'static str, &'static str, &'static str); 49] {
     [
-        ("display", t!("Экран", "Display", pt: "Tela"), "monitor screen resolution scale brightness resolucao escala brilho video"),
+        ("display", t!("Экран", "Display", pt: "Tela"), "monitor screen resolution scale brightness resolucao escala brilho video second external segundo externo"),
         ("nightlight", t!("Ночной свет", "Night light", pt: "Luz noturna"), "blue azul"),
         ("sound", t!("Звук", "Sound", pt: "Som"), "audio volume speaker microphone alto falante microfone"),
         ("notifications", t!("Уведомления", "Notifications", pt: "Notificações"), "alerts avisos alertas"),
@@ -75,13 +75,13 @@ fn pages() -> [(&'static str, &'static str, &'static str); 41] {
         ("multitasking", t!("Многозадачность", "Multitasking", pt: "Multitarefa"), "snap windows desktops janelas ajustar"),
         ("clipboard", t!("Буфер обмена", "Clipboard", pt: "Área de transferência"), "copy paste history copiar colar historico"),
         ("remotedesktop", t!("Удалённый рабочий стол: параметры", "Remote Desktop settings", pt: "Configurações da Área de Trabalho Remota"), "rdp remoto acesso"),
-        ("about", t!("О системе", "About your PC", pt: "Sobre o computador"), "system specs version name sistema versao nome memoria processador especificacoes"),
+        ("about", t!("О системе", "About your PC", pt: "Sobre o computador"), "system windows specs version name sistema versao nome memoria processador especificacoes"),
         ("bluetooth", t!("Bluetooth и устройства", "Bluetooth & devices", pt: "Bluetooth e dispositivos"), "pair headset parear fone"),
         ("printers", t!("Принтеры и сканеры", "Printers & scanners", pt: "Impressoras e scanners"), "print imprimir"),
         ("mousetouchpad", t!("Мышь", "Mouse", pt: "Mouse"), "pointer cursor ponteiro"),
         ("typing", t!("Ввод", "Typing", pt: "Digitação"), "keyboard spelling teclado ortografia"),
         ("autoplay", t!("Автозапуск носителей", "AutoPlay", pt: "Reprodução automática"), "usb pendrive"),
-        ("network-status", t!("Состояние сети", "Network status", pt: "Status da rede"), "internet connection ip conexao"),
+        ("network-status", t!("Состояние сети", "Network status", pt: "Status da rede"), "internet connection ip dns conexao"),
         ("network-wifi", t!("Wi-Fi", "Wi-Fi", pt: "Wi-Fi"), "wifi wireless rede sem fio"),
         ("network-ethernet", t!("Ethernet", "Ethernet", pt: "Ethernet"), "cable network rede cabo ip"),
         ("network-vpn", t!("VPN", "VPN", pt: "VPN"), "network rede"),
@@ -96,8 +96,8 @@ fn pages() -> [(&'static str, &'static str, &'static str); 41] {
         ("optionalfeatures", t!("Дополнительные компоненты", "Optional features", pt: "Recursos opcionais"), "windows"),
         ("startupapps", t!("Автозагрузка", "Startup apps", pt: "Aplicativos de inicialização"), "autostart boot iniciar automaticamente"),
         ("yourinfo", t!("Ваши данные", "Your info", pt: "Suas informações"), "account picture user conta foto usuario"),
-        ("signinoptions", t!("Варианты входа", "Sign-in options", pt: "Opções de entrada"), "password pin fingerprint senha digital login"),
-        ("otherusers", t!("Другие пользователи", "Other users", pt: "Outros usuários"), "account family conta familia"),
+        ("signinoptions", t!("Варианты входа", "Sign-in options", pt: "Opções de entrada"), "change password pin fingerprint mudar trocar senha digital login"),
+        ("otherusers", t!("Другие пользователи", "Other users", pt: "Outros usuários"), "switch account family trocar conta familia"),
         ("dateandtime", t!("Дата и время", "Date & time", pt: "Data e hora"), "clock timezone relogio fuso horario"),
         ("regionlanguage", t!("Язык и регион", "Language & region", pt: "Idioma e região"), "keyboard layout teclado lingua"),
         ("easeofaccess-display", t!("Специальные возможности", "Accessibility", pt: "Acessibilidade"), "text size contrast texto tamanho contraste"),
@@ -107,11 +107,43 @@ fn pages() -> [(&'static str, &'static str, &'static str); 41] {
         ("windowsupdate", t!("Центр обновления Windows", "Windows Update", pt: "Windows Update"), "updates atualizacao atualizacoes atualizar"),
         ("recovery", t!("Восстановление", "Recovery", pt: "Recuperação"), "reset restore restaurar redefinir"),
         ("troubleshoot", t!("Устранение неполадок", "Troubleshoot", pt: "Solução de problemas"), "fix repair reparar corrigir"),
+        ("network-mobilehotspot", t!("Мобильный хот-спот", "Mobile hotspot", pt: "Hotspot móvel"), "share internet wifi compartilhar roteador"),
+        ("network-airplanemode", t!("Режим \"в самолёте\"", "Airplane mode", pt: "Modo avião"), "flight wireless sem fio"),
+        ("gaming-gamemode", t!("Режим игры", "Game Mode", pt: "Modo de Jogo"), "games gaming jogos"),
+        ("activation", t!("Активация Windows", "Windows activation", pt: "Ativação do Windows"), "license product key licenca chave produto"),
+        ("privacy-location", t!("Доступ к местоположению", "Location access", pt: "Acesso à localização"), "gps privacy privacidade"),
+        ("mobile-devices", t!("Телефон: параметры", "Phone settings", pt: "Configurações do telefone"), "android iphone mobile celular"),
+        ("quiethours", t!("Фокусировка внимания", "Focus assist", pt: "Assistente de foco"), "do not disturb quiet nao perturbe silencioso"),
+        ("apps-volume", t!("Микшер звука", "Sound mixer", pt: "Mixer de som"), "mixador"),
     ]
 }
 
+/// Other words that find some of Windows' own programs, by the end of their path; written like those of `pages`.
+const PROGRAM_WORDS: [(&str, &str); 8] = [
+    (r"\sysdm.cpl", "environment variables computer name restore point variaveis ambiente nome computador ponto restauracao"),
+    (r"\ncpa.cpl", "adapter ip dns adaptador placa"),
+    (r"\diskmgmt.msc", "partition format drive particionar particao formatar unidade"),
+    (r"\devmgmt.msc", "driver drivers hardware placa"),
+    (r"\snipping tool.lnk", "screenshot print screen captura tela recorte recortar"),
+    (r"\microsoft.windowsstore_8wekyb3d8bbwe!app", "loja"),
+    (r"\microsoft.windows.computer", "this my computer pc este meu computador"),
+    (r"\microsoft.windows.sechealthui_cw5n1h2txyewy!sechealthui", "antivirus virus defender protection protecao ameacas"),
+];
+
+/// Whether every word of `q` starts a word of an entry's name (`plain_name`) or of its other words ("change pin", "modo jogo").
+pub(super) fn words_find(plain_name: &str, words: &str, q: &str) -> bool {
+    !words.is_empty() && words_start(&format!("{plain_name} {words}"), q)
+}
+
 /// Adds the pages of Settings to the finished list: only a search shows them. A page with the name of an app is left out.
+/// Windows' own programs get their other words.
 pub(super) fn add_settings(apps: &mut Vec<AppEntry>) {
+    for a in apps.iter_mut() {
+        let path = a.path_str.to_lowercase();
+        if let Some((_, words)) = PROGRAM_WORDS.iter().find(|(end, _)| path.ends_with(end)) {
+            a.words = words;
+        }
+    }
     let have: HashSet<String> = apps.iter().filter(|a| !a.is_group).map(|a| a.lower.clone()).collect();
     for (page, name, words) in pages() {
         let mut a = AppEntry::new(name.to_string(), wide(&format!("ms-settings:{page}")), false);
@@ -190,6 +222,30 @@ mod tests {
             let hit = search(&apps, q, |_| 0).first().map(|&i| apps[i].path_str.clone()).unwrap_or_default();
             assert_eq!(hit.strip_prefix("ms-settings:").unwrap_or_default(), page, "{q}");
         }
+    }
+
+    #[test]
+    fn common_words_find_windows_own_programs_and_pages() {
+        let path = |name: &str, path: &str| AppEntry::new(name.into(), wide(path), false);
+        let mut apps = vec![
+            path("Connections", r"C:\Windows\System32\ncpa.cpl"),
+            path("Microsoft Store", r"shell:AppsFolder\Microsoft.WindowsStore_8wekyb3d8bbwe!App"),
+            path("System", r"C:\Windows\System32\sysdm.cpl"),
+            path("Security", r"shell:AppsFolder\Microsoft.Windows.SecHealthUI_cw5n1h2txyewy!SecHealthUI"),
+            app("Mixer"),
+        ];
+        add_settings(&mut apps);
+        for (q, end) in [
+            ("variáveis de ambiente", "sysdm.cpl"), ("environment variables", "sysdm.cpl"), ("antivirus", "!SecHealthUI"), ("antivírus", "!SecHealthUI"),
+            ("mudar senha", "signinoptions"), ("licença", "activation"), ("segundo monitor", "display"), ("mixer", "Mixer.lnk"),
+            ("wifi", "network-wifi"), ("volume", "sound"), ("programas", "appsfeatures"), ("loja", "!App"), // the best page stays first
+            ("security antivirus", "!SecHealthUI"), // a word of the name and one of the others
+        ] {
+            let hit = search(&apps, q, |_| 0).first().map(|&i| apps[i].path_str.clone()).unwrap_or_default();
+            assert!(hit.ends_with(end), "{q}: {hit}");
+        }
+        assert!(search(&apps, "antivirus xyz", |_| 0).is_empty());
+        assert!(PROGRAM_WORDS.iter().all(|(end, words)| *end == end.to_lowercase() && *words == plain(words)));
     }
 
     #[test]
