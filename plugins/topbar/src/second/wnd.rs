@@ -131,6 +131,24 @@ unsafe fn right_click(hwnd: HWND, x: i32, y: i32) {
     fly::move_menu(cx, hwnd, top);
 }
 
+/// Whether the wheel over `hot` has nothing to do on this bar. As on the main bar it changes the volume wherever it has no
+/// other use, unless that is kept to the sound icon.
+fn wheel_idle(over_app: bool, split: bool, hot: i32, icon_only: bool) -> bool {
+    !over_app && !split && !crate::bar_input::wheel_sets_volume(hot, icon_only)
+}
+
+#[cfg(test)]
+#[test]
+fn the_wheel_changes_the_volume_without_the_brightness_half_too() {
+    for hot in [NONE, 0, 3, TAPP, CLOCK] {
+        assert!(!wheel_idle(false, false, hot, false), "{hot}: the volume, as on the main bar");
+        assert!(wheel_idle(false, false, hot, true), "{hot}: kept to the sound icon");
+        assert!(!wheel_idle(true, false, hot, true), "{hot}: the app's window");
+        assert!(!wheel_idle(false, true, hot, true), "{hot}: one half is the brightness");
+    }
+    assert!(!wheel_idle(false, false, VOL_I, true));
+}
+
 pub(super) unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let (x, y) = ((lp & 0xffff) as i16 as i32, ((lp >> 16) & 0xffff) as i16 as i32);
     if matches!(msg, WM_MOUSELEAVE | WM_LBUTTONDOWN | WM_MBUTTONDOWN | WM_RBUTTONDOWN | WM_DESTROY) {
@@ -247,7 +265,7 @@ pub(super) unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: 
             let h = if HOT.get().0 == hwnd { HOT.get().1 } else { NONE };
             let wins = if h > 0 && crate::opt(crate::Opt::WheelWindow) != 0 { wins_here(hwnd, h) } else { Vec::new() };
             let split = crate::opt(crate::Opt::WheelBright) != 0;
-            if wins.is_empty() && !split {
+            if wheel_idle(!wins.is_empty(), split, h, crate::opt(crate::Opt::WheelVolIcon) != 0) {
                 return 0;
             }
             let mut r: RECT = zeroed();
