@@ -230,6 +230,20 @@ pub(crate) unsafe fn keep_bar_awake(bar: HWND) {
     KEPT.with_borrow_mut(|k| k.entry(bar as isize).or_default().keep_awake(now));
 }
 
+/// Puts the bar `w` of the monitor `m` back at `home` when something moved it: after a display change Windows can still shift
+/// windows that were already placed. A bar whose monitor is gone waits for `sync`. Call it per-monitor aware.
+unsafe fn put_back(w: HWND, hmon: HMONITOR, m: [i32; 4], home: [i32; 4]) {
+    let mut mi: MONITORINFO = zeroed();
+    mi.cbSize = size_of::<MONITORINFO>() as u32;
+    let mut r: RECT = zeroed();
+    if GetMonitorInfoW(hmon, &mut mi) == 0 || GetWindowRect(w, &mut r) == 0 { return; }
+    let s = mi.rcMonitor;
+    if [s.left, s.top, s.right, s.bottom] == m && [r.left, r.top, r.right, r.bottom] != home {
+        SetWindowPos(w, null_mut(), home[0], home[1], home[2] - home[0], home[3] - home[1], SWP_NOACTIVATE | SWP_NOZORDER);
+        InvalidateRect(w, null(), 0);
+    }
+}
+
 /// Hidden under a fullscreen window of its monitor, and with auto-hide once the pointer and popups have been gone for the hide delay.
 pub(crate) unsafe fn update(main: HWND) {
     let list = bars();
@@ -246,6 +260,7 @@ pub(crate) unsafe fn update(main: HWND) {
             let dock = crate::mac_dock();
             let b = if dock { dock::stands(w) } else { real_bar(m) };
             let hmon = MonitorFromPoint(POINT { x: (m[0] + m[2]) / 2, y: (m[1] + m[3]) / 2 }, MONITOR_DEFAULTTONEAREST);
+            if !dock { put_back(w, hmon, m, b); }
             let edge_px = { let (mut dx, mut dy) = (96u32, 96u32); GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy); let s = SCALE.replace(dx as f32 / 96.0); let px = crate::edge::edge_px(); SCALE.set(s); px };
             let over = if dock { dock::over(m, b, (pt.x, pt.y), shown) || crate::shelf::under_at(w as isize, m, pt) } else { workarea::over_edge(m, b, (pt.x, pt.y), shown, edge, edge_px) };
             let id = crate::mon_id(hmon);
@@ -314,7 +329,36 @@ pub(crate) unsafe fn restore_work_areas() {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::fullscreen::AutoHideState;
+
+    /// Windows can move a bar after the display change it was placed for; only the main bar used to be put back (#287).
+    #[test]
+    fn a_bar_moved_off_its_monitors_edge_is_put_back() {
+        unsafe {
+            per_monitor(|| {
+                if crate::mac_dock() { return; } // a dock slides to its own place
+                let mut mi: MONITORINFO = zeroed();
+                mi.cbSize = size_of::<MONITORINFO>() as u32;
+                assert_ne!(GetMonitorInfoW(MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTONEAREST), &mut mi), 0);
+                let m = [mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right, mi.rcMonitor.bottom];
+                let gone = [m[0] + 90_000, m[1], m[2] + 90_000, m[3]]; // no such monitor: its bar waits for the display change
+                let class = wide("STATIC");
+                // layered and never given a picture: nothing of it shows on the screen
+                let window = || CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, class.as_ptr(), null(), WS_POPUP, m[0] + 50, m[1] + 60, 70, 20, null_mut(), null_mut(), GetModuleHandleW(null()), null());
+                let at = |w: HWND| { let mut r: RECT = zeroed(); GetWindowRect(w, &mut r); [r.left, r.top, r.right, r.bottom] };
+                let (moved, lost) = (window(), window());
+                let before = at(lost);
+                BARS.set(vec![(moved, m), (lost, gone)]);
+                update(null_mut());
+                let after = (at(moved), at(lost));
+                BARS.take();
+                DestroyWindow(moved);
+                DestroyWindow(lost);
+                assert_eq!(after, (real_bar(m), before));
+            });
+        }
+    }
 
     #[test]
     fn a_bar_waits_out_the_hide_delay_but_never_comes_back_by_itself() {
