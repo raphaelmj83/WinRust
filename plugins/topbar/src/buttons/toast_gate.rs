@@ -48,9 +48,16 @@ pub(crate) fn detect_native_toast_host() -> bool {
     native_toast_host_active(procs.iter().map(|(_, name)| name.as_str()), reg_val)
 }
 
-/// Refresh native toast host state on shell changes and every 5 s to avoid walking processes every 1 s tick.
-pub(crate) fn should_poll_native_toast_host(tick: u32, shell_changed: bool) -> bool {
-    shell_changed || tick.is_multiple_of(5)
+/// Explorer shows the banners itself: its taskbar is on screen, or it is the shell with its taskbar hidden behind this bar.
+pub(crate) fn explorer_shows_toasts(tray_present: bool, tray_visible: bool, explorer_shell: bool) -> bool {
+    tray_visible || (tray_present && explorer_shell)
+}
+
+/// Refresh native toast host state on shell changes and every 5 s to avoid walking processes every 1 s tick. Not while
+/// Explorer shows the banners: the answer changes nothing then, and the walk held the bar's thread for some 30 ms. The
+/// host is looked for at once when Explorer stops (`explorer_did` is the last tick's answer, `explorer_does` this one's).
+pub(crate) fn should_poll_native_toast_host(tick: u32, shell_changed: bool, explorer_did: bool, explorer_does: bool) -> bool {
+    !explorer_does && (shell_changed || explorer_did || tick.is_multiple_of(5))
 }
 
 /// Pure gating: WinRust pops app notifications in `Always` mode, never in `Off` mode, and in `Auto` mode
@@ -65,7 +72,7 @@ pub(crate) fn should_pop_toasts(
     match mode {
         ToastMode::Off => false,
         ToastMode::Always => true,
-        ToastMode::Auto => !(tray_visible || (tray_present && explorer_shell) || native_toast_host),
+        ToastMode::Auto => !(explorer_shows_toasts(tray_present, tray_visible, explorer_shell) || native_toast_host),
     }
 }
 
@@ -102,11 +109,31 @@ mod tests {
 
     #[test]
     fn native_toast_host_poll_cadence_runs_on_shell_change_and_every_5s() {
-        assert!(should_poll_native_toast_host(0, false));
-        assert!(!should_poll_native_toast_host(1, false));
-        assert!(should_poll_native_toast_host(1, true));
-        assert!(!should_poll_native_toast_host(4, false));
-        assert!(should_poll_native_toast_host(5, false));
+        let poll = |tick, shell_changed| should_poll_native_toast_host(tick, shell_changed, false, false);
+        assert!(poll(0, false));
+        assert!(!poll(1, false));
+        assert!(poll(1, true));
+        assert!(!poll(4, false));
+        assert!(poll(5, false));
+    }
+
+    #[test]
+    fn native_toast_host_is_not_looked_for_while_explorer_shows_the_banners() {
+        for (present, visible, shell) in [(true, true, false), (true, true, true), (true, false, true)] {
+            assert!(explorer_shows_toasts(present, visible, shell));
+            // what the host would say makes no difference in any mode
+            for mode in [ToastMode::Auto, ToastMode::Off, ToastMode::Always] {
+                assert_eq!(should_pop_toasts(present, visible, shell, false, mode), should_pop_toasts(present, visible, shell, true, mode));
+            }
+        }
+        for tick in 0..11 {
+            assert!(!should_poll_native_toast_host(tick, false, true, true));
+            assert!(!should_poll_native_toast_host(tick, true, false, true));
+            assert!(should_poll_native_toast_host(tick, false, true, false), "Explorer just stopped: asked at once");
+        }
+        // a helper Explorer with its taskbar hidden, or none at all, shows none
+        assert!(!explorer_shows_toasts(true, false, false));
+        assert!(!explorer_shows_toasts(false, false, true));
     }
 
     #[test]

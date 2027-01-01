@@ -135,13 +135,15 @@ pub(crate) fn refresh_status() {
         if shell_changed {
             SHELL_EXPLORER.store(winrust_common::settings::explorer_shell(), Relaxed);
         }
-        if should_poll_native_toast_host(n, shell_changed) {
+        let shell_exp = SHELL_EXPLORER.load(Relaxed);
+        thread_local!(static EXPLORER_TOASTS: Cell<bool> = const { Cell::new(false) });
+        let explorer_toasts = explorer_shows_toasts(up, tray_vis, shell_exp);
+        if should_poll_native_toast_host(n, shell_changed, EXPLORER_TOASTS.replace(explorer_toasts), explorer_toasts) {
             NATIVE_TOAST_HOST.store(detect_native_toast_host(), Relaxed);
         }
         if n.is_multiple_of(10) {
             refresh_rtaskmgr_installed();
         }
-        let shell_exp = SHELL_EXPLORER.load(Relaxed);
         let native_host = NATIVE_TOAST_HOST.load(Relaxed);
         let was_up = EXPLORER_UP.swap(up, Relaxed);
         if was_up && !up {

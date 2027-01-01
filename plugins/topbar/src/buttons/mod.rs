@@ -25,7 +25,7 @@ pub(crate) use build::{refresh_buttons, in_seen_order, in_seen_order_pairs, mon_
 pub(crate) use build::by_monitor;
 pub(crate) use status::{on_power_broadcast, refresh, refresh_windows, refresh_status, prune_eject_icons};
 pub(crate) use status::win_meta;
-pub(crate) use toast_gate::{ToastMode, detect_native_toast_host, should_poll_native_toast_host, should_poll_notifs, should_pop_toasts, toast_enabled, toast_mode_from_opt};
+pub(crate) use toast_gate::{ToastMode, detect_native_toast_host, explorer_shows_toasts, should_poll_native_toast_host, should_poll_notifs, should_pop_toasts, toast_enabled, toast_mode_from_opt};
 
 /// Reads an already-cached window icon by lower-case AUMID without querying COM or window messages.
 pub(crate) fn cached_meta_icon(aumid_lower: &str) -> Option<HICON> {
